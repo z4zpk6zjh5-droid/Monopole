@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b0a">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>MONOPOLE 0.7 — Metalowe pionki 3D</title>
+<style>
+:root{--bg:#080b0a;--ink:#f2eee4;--green:#171d1b;--gold:#d9b45d;--paper:#202725;--muted:#a9b2aa}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% 30%,#25372f 0,#101713 42%,#050706 100%);color:var(--ink);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(180deg,#171e1a,#070a08);color:#f8f2e4;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #806b3c}
+h1{margin:0;font-size:23px;letter-spacing:4px;color:var(--gold)}header small{opacity:.75;font-size:10px;letter-spacing:1.5px}
+.wrap{max-width:900px;margin:auto;padding:12px}
+.toolbar{display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:center;margin:0 auto 10px}
+button,select{border:1px solid #66552f;border-radius:10px;padding:9px 12px;font:inherit;font-weight:650}
+button{background:#b8954c;color:#11150f;cursor:pointer}button:disabled{opacity:.35;cursor:not-allowed}
+select{background:#202725;color:#f2eee4}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:10px;align-items:start;max-width:790px;margin:auto}
+.board{width:100%;max-width:560px;aspect-ratio:1/1;margin:auto;display:grid;transform:perspective(1100px) rotateX(2deg);transform-style:preserve-3d;grid-template-columns:repeat(11,minmax(0,1fr));grid-template-rows:repeat(11,minmax(0,1fr));gap:2px;background:#8d7540;padding:4px;border:1px solid #b99a54;border-radius:12px;box-shadow:0 18px 38px #000b, inset 0 1px 0 #e6c97855;transition:transform .25s ease}
+.cell{background:var(--paper);color:#f1eee5;border:1px solid #39433e;border-radius:4px;position:relative;display:flex;box-shadow:inset 0 1px 0 #ffffff12,0 2px 3px #0005;transition:filter .2s,transform .2s;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:3px 1px;min-width:0;min-height:0;overflow:hidden}
+.cell .band{height:6px;width:100%;margin-bottom:2px;flex-shrink:0}.cell .nm{font-size:clamp(5px,1.05vw,9px);font-weight:750;line-height:1.08;overflow-wrap:anywhere}.cell .price{font-size:clamp(5px,.85vw,8px);color:#c5b98e}.cell .tokens{font-size:clamp(9px,1.5vw,13px);line-height:1.1;min-height:12px;filter:drop-shadow(0 2px 2px #000);}
+.cell.current-stop{outline:2px solid #f2d47d;filter:brightness(1.35);z-index:2;box-shadow:0 0 12px #d9b45d99}.cell.corner{background:linear-gradient(145deg,#66532f,#302719)}.cell.special{background:linear-gradient(145deg,#3b5145,#202c26)}
+.center{grid-column:2/11;grid-row:2/11;background:radial-gradient(ellipse at 50% 25%,#344c3e,#17221c 58%,#090e0b);border:1px solid #8b7441;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;position:relative;overflow:hidden}
+.center h2{font-size:clamp(20px,4.8vw,42px);letter-spacing:4px;margin:2px 0;color:var(--gold);text-shadow:0 2px 12px #000}.center p{max-width:300px;line-height:1.35;color:#e4e0d4;font-size:clamp(8px,1.4vw,12px);margin:5px}.center .city{font-size:clamp(7px,1vw,10px);letter-spacing:2px;color:#d3bd83}
+.skyline{width:92%;max-width:390px;height:auto;max-height:35%;margin:2px 0;opacity:.92}
+.bankier{display:flex;align-items:center;gap:7px;margin-top:4px;color:#e5d7b0;font-size:clamp(8px,1.2vw,11px)}
+.bankier .face{font-size:clamp(24px,4vw,38px);filter:drop-shadow(0 2px 3px #000)}
+.panel{background:#171e1b;border:1px solid #51472f;color:#f2eee4;border-radius:12px;padding:11px;box-shadow:0 4px 18px #0005}.panel h3{margin:0 0 8px;color:var(--gold);font-size:14px}
+.player{padding:8px;border:1px solid #39443d;border-radius:8px;margin:6px 0;background:#202825}.player.active{border:1px solid var(--gold);background:#2c342b}.player b{display:flex;justify-content:space-between;gap:5px;font-size:12px}.muted{color:#a9b2aa;font-size:10px}.dice{font-size:27px;letter-spacing:5px;text-align:center;padding:6px}.status{background:#252d28;border:1px solid #454d3f;border-radius:8px;padding:8px;margin:8px 0;line-height:1.35;font-size:12px}.log{max-height:145px;overflow:auto;font-size:10px;line-height:1.4}.log div{padding:4px 0;border-bottom:1px solid #333d36}.legend{display:flex;gap:6px;flex-wrap:wrap;font-size:9px;margin-top:8px}.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:3px}
+
+/* Animacje i efekt planszy 2D/3D */
+@keyframes diceShake{0%{transform:rotate(0) scale(1)}18%{transform:rotate(-12deg) scale(1.12)}38%{transform:rotate(13deg) scale(1.16)}60%{transform:rotate(-8deg) scale(1.1)}82%{transform:rotate(5deg) scale(1.04)}100%{transform:rotate(0) scale(1)}}
+@keyframes tokenPop{0%{transform:translateY(8px) scale(.55);opacity:.25}65%{transform:translateY(-5px) scale(1.18);opacity:1}100%{transform:translateY(0) scale(1)}}
+@keyframes goldPulse{0%,100%{box-shadow:0 0 0 #d9b45d00}50%{box-shadow:0 0 20px #d9b45d55}}
+@keyframes cityGlow{0%,100%{filter:drop-shadow(0 0 2px #d9b45d22)}50%{filter:drop-shadow(0 0 9px #d9b45d77)}}
+.dice.rolling{animation:diceShake .65s ease-in-out}
+.tokens{animation:tokenPop .42s ease-out}
+.center h2{animation:goldPulse 4s ease-in-out infinite}
+.skyline{animation:cityGlow 4s ease-in-out infinite}
+button{box-shadow:0 3px 0 #725a2b,0 6px 12px #0006;transition:transform .12s,filter .12s}
+button:active{transform:translateY(2px) scale(.98);filter:brightness(1.15);box-shadow:0 1px 0 #725a2b}
+.player.active{animation:goldPulse 2.8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+
+/* MONOPOLE 0.7 — metaliczne pionki 3D */
+.pawn3d{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+ width:25px;height:25px;flex:0 0 25px;border-radius:50%;
+ background:radial-gradient(circle at 32% 22%,#fff8d8 0,#b9a875 17%,#51452d 48%,#17140e 76%);
+ border:1px solid #e8d08a;box-shadow:inset 0 2px 4px #fff8,0 3px 5px #000b,0 0 8px #d9b45d44;
+ transform:translateY(-1px)}
+.pawn3d svg{width:21px;height:21px;overflow:visible;filter:drop-shadow(0 1px 1px #000)}
+.pawn3d.p1{--metal:#e9edf0;--shine:#fff}
+.pawn3d.p2{--metal:#e3bd59;--shine:#fff1ad}
+.pawn3d.p3{--metal:#c7cbd0;--shine:#fff}
+.pawn3d.p4{--metal:#b97845;--shine:#ffd3a3}
+.player .pawn3d{width:30px;height:30px;flex-basis:30px}
+.player b{align-items:center}
+.cell .tokens{display:flex;gap:1px;align-items:center;justify-content:center;flex-wrap:wrap;min-height:15px}
+.cell .tokens .pawn3d{width:17px;height:17px;flex-basis:17px}
+.cell .tokens .pawn3d svg{width:14px;height:14px}
+
+@media(max-width:650px){
+ header{padding:9px 12px}h1{font-size:19px}.wrap{padding:7px}
+ .layout{grid-template-columns:1fr;gap:8px;max-width:560px}
+ .board{width:min(100%,520px);grid-template-rows:repeat(11,minmax(0,1fr));gap:1px;padding:3px}
+ .cell .band{height:4px}.panel{order:2;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .panel h3:first-child{grid-column:1/-1}.panel .status,.panel .dice,.panel #action,.panel h3[style],.panel .log,.panel .legend{grid-column:1/-1}
+ .log{max-height:100px}
+}
+@media(max-width:370px){.toolbar{gap:5px}.toolbar button,.toolbar select{padding:8px;font-size:12px}.cell .nm{font-size:5px}.cell .price{font-size:5px}}
+</style></head>
+<body>
+<header><div><h1>MONOPOLE</h1><small>WARSZAWSKA EDYCJA • PROTOTYP 0.7 • METALOWE PIONKI 3D</small></div><div>🎲 🇵🇱</div></header>
+<div class="wrap">
+<div class="toolbar"><label>Gracze: <select id="count"><option>2</option><option>3</option><option>4</option></select></label><button id="start">Nowa gra</button><button id="roll">Rzuć kośćmi 🎲</button><button id="end" disabled>Zakończ turę</button></div>
+<div class="layout"><div id="board" class="board"><div class="center"><div class="city">WARSZAWA • MIASTO MOŻLIWOŚCI</div><h2>MONOPOLE</h2><p>Rzucaj dwiema kośćmi, kupuj warszawskie nieruchomości i pobieraj czynsz od rywali.</p><b>Wersja demonstracyjna</b></div></div>
+<aside class="panel"><h3>Gracze</h3><div id="players"></div><div class="status" id="bank">🏦 Bank: 100 000 zł</div><div class="status" id="status">Wybierz liczbę graczy i rozpocznij nową grę.</div><div class="dice" id="dice">⚀ ⚀</div><div id="action"></div><h3 style="margin-top:12px">Dziennik gry</h3><div class="log" id="log"></div><div class="legend"><span><i class="dot" style="background:#9b6b43"></i>Brąz</span><span><i class="dot" style="background:#8ec9e8"></i>Błękit</span><span><i class="dot" style="background:#d78bb6"></i>Róż</span><span><i class="dot" style="background:#e99a48"></i>Pomarańcz</span><span><i class="dot" style="background:#d94b4b"></i>Czerwień</span><span><i class="dot" style="background:#e6cf45"></i>Żółć</span><span><i class="dot" style="background:#4b9b65"></i>Zieleń</span><span><i class="dot" style="background:#344c91"></i>Granat</span></div></aside></div>
+<p class="muted" style="max-width:790px;margin:8px auto">Uwaga: to lokalny prototyp z animacjami i efektem planszy 2D/3D do testowania rozgrywki. Nie ma jeszcze gry przez internet, kont ani synchronizacji między telefonami.</p>
+</div>
+<script>
+const centerMarkup=`<div class="city">WARSZAWA • MIASTO MOŻLIWOŚCI</div>
+<svg class="skyline" viewBox="0 0 520 150" role="img" aria-label="Stylizowana panorama Warszawy">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#344b40"/><stop offset="1" stop-color="#111a16"/></linearGradient></defs>
+<path d="M0 130V82h22V65h12v17h18V48h15v34h17V72h16V35h17v47h14V59h12v23h18V15h24v67h15V55h16v27h18V68h14V45h18v37h16V25h21v57h17V61h17v21h18V49h14v33h18V69h17v13h20v48Z" fill="url(#sky)" stroke="#b99a54" stroke-width="2"/>
+<path d="M225 82V15h24V4h7v11h8v67M236 25h12m-12 12h12m-12 12h12m-12 12h12" fill="none" stroke="#d9b45d" stroke-width="2"/>
+<path d="M0 130H520" stroke="#d9b45d" stroke-width="3"/><g fill="#d9b45d" opacity=".75"><circle cx="45" cy="96" r="2"/><circle cx="105" cy="96" r="2"/><circle cx="180" cy="96" r="2"/><circle cx="290" cy="96" r="2"/><circle cx="365" cy="96" r="2"/><circle cx="455" cy="96" r="2"/></g>
+</svg><h2>MONOPOLE</h2><p>Warszawa • złoto • wielka gra</p><div class="bankier"><span class="face">🎩🧐</span><span><b>Pan Bankier</b><br>Zaprasza do gry!</span></div>`;
+const raw=[
+["START","corner",null,0],["Targowa","property","#9b6b43",60],["Kasa społeczna","special",null,0],["Ząbkowska","property","#9b6b43",60],["Podatek miejski","special",null,100],["Dworzec Wileński","station",null,200],["Marszałkowska","property","#8ec9e8",100],["Szansa","special",null,0],["Chmielna","property","#8ec9e8",100],["Nowy Świat","property","#8ec9e8",120],["Więzienie / tylko odwiedziny","corner",null,0],
+["Puławska","property","#d78bb6",140],["Elektrownia","utility",null,150],["Mokotowska","property","#d78bb6",140],["Wilcza","property","#d78bb6",160],["Dworzec Centralny","station",null,200],["Aleje Jerozolimskie","property","#e99a48",180],["Kasa społeczna","special",null,0],["Grzybowska","property","#e99a48",180],["Żelazna","property","#e99a48",200],["Darmowy parking","corner",null,0],
+["Grochowska","property","#d94b4b",220],["Szansa","special",null,0],["Waszyngtona","property","#d94b4b",220],["Francuska","property","#d94b4b",240],["Dworzec Wschodni","station",null,200],["Świętokrzyska","property","#e6cf45",260],["Krucza","property","#e6cf45",260],["Wodociągi","utility",null,150],["Hoża","property","#e6cf45",280],["Idź do więzienia","corner",null,0],
+["Krakowskie Przedmieście","property","#4b9b65",300],["Miodowa","property","#4b9b65",300],["Kasa społeczna","special",null,0],["Senatorska","property","#4b9b65",320],["Dworzec Zachodni","station",null,200],["Plac Trzech Krzyży","property","#344c91",350],["Szansa","special",null,0],["Plac Zamkowy","property","#344c91",400],["Podatek luksusowy","special",null,150]
+];
+const coords=[]; for(let c=10;c>=0;c--)coords.push([10,c]);for(let r=9;r>=0;r--)coords.push([r,0]);for(let c=1;c<=10;c++)coords.push([0,c]);for(let r=1;r<=9;r++)coords.push([r,10]);
+const pawns=["car","hat","dog","ship"],names=["Gracz 1","Gracz 2","Gracz 3","Gracz 4"];
+let players=[],turn=0,rolled=false,last=[1,1],game=false,owner={},pending=null,bank=100000;
+const board=document.getElementById("board"),playersEl=document.getElementById("players"),statusEl=document.getElementById("status"),actionEl=document.getElementById("action"),logEl=document.getElementById("log");
+function say(s){let d=document.createElement("div");d.textContent=s;logEl.prepend(d)}
+function money(n){return Math.round(n).toLocaleString("pl-PL")+" zł"}
+function bankPay(p,amount,reason){p.cash-=amount;bank+=amount;say(p.name+" płaci bankowi "+money(amount)+" — "+reason+".")}
+function bankGive(p,amount,reason){bank-=amount;p.cash+=amount;say(p.name+" otrzymuje z banku "+money(amount)+" — "+reason+".")}
+function init(){let n=+document.getElementById("count").value;players=Array.from({length:n},(_,i)=>({name:names[i],cash:1500,pos:0,pawn:pawns[i],jailed:false}));turn=0;rolled=false;owner={};pending=null;bank=100000;game=true;logEl.innerHTML="";say("Rozpoczęto nową grę MONOPOLE. Każdy gracz otrzymuje 1 500 zł.");render();statusEl.textContent="Ruch: "+players[turn].name+". Rzuć dwiema kośćmi.";document.getElementById("roll").disabled=false;document.getElementById("end").disabled=true;actionEl.innerHTML=""}
+function pawnMarkup(type,index){
+ const cls="pawn3d p"+(index+1);
+ const commonStart='<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="m'+index+'" x1="0" y1="0" x2="1" y2="1"><stop stop-color="var(--shine)"/><stop offset=".38" stop-color="var(--metal)"/><stop offset="1" stop-color="#45413a"/></linearGradient></defs>';
+ let shape="";
+ if(type==="car") shape='<path d="M12 37l5-12q2-5 8-5h15q5 0 8 5l5 12 3 4v9h-6a7 7 0 0 1-14 0H28a7 7 0 0 1-14 0h-3v-9z" fill="url(#m'+index+')" stroke="#f6e4b0" stroke-width="2"/><path d="M22 25h18l5 10H18z" fill="#28343a" stroke="#fff3c8" stroke-width="1.5"/><circle cx="21" cy="49" r="5" fill="#29251d" stroke="#f2d98e" stroke-width="2"/><circle cx="46" cy="49" r="5" fill="#29251d" stroke="#f2d98e" stroke-width="2"/>';
+ if(type==="hat") shape='<path d="M12 43q0-4 5-5l7-2 4-19q1-5 5-5t5 5l4 19 8 2q4 1 4 5v5H12z" fill="url(#m'+index+')" stroke="#fff0b5" stroke-width="2"/><path d="M20 38h26" stroke="#8d6b2d" stroke-width="4"/>';
+ if(type==="dog") shape='<path d="M17 25l-7-8q-4-4-5 2l2 15q-1 8 5 12l-2 8h8l4-7h15l5 7h8l-3-12q7-9 0-18l-9-8-10 4z" fill="url(#m'+index+')" stroke="#fff0b5" stroke-width="2"/><circle cx="40" cy="29" r="2.5" fill="#29231a"/><path d="M46 36l7 2-6 4" fill="none" stroke="#29231a" stroke-width="2"/>';
+ if(type==="ship") shape='<path d="M8 42h48L47 54H18z" fill="url(#m'+index+')" stroke="#fff0b5" stroke-width="2"/><path d="M30 10v30H13zM34 15v25h18z" fill="url(#m'+index+')" stroke="#fff0b5" stroke-width="2"/><path d="M7 57q8-5 16 0t16 0 18 0" fill="none" stroke="#d9b45d" stroke-width="2"/>';
+ return '<span class="'+cls+'" title="'+type+'">'+commonStart+shape+'</svg></span>';
+}
+function renderBoard(){board.innerHTML='<div class="center">'+centerMarkup+'</div>';raw.forEach((x,i)=>{let el=document.createElement("div");el.className="cell "+(x[1]==="corner"?"corner":x[1]==="special"||x[1]==="station"||x[1]==="utility"?"special":"");let [r,c]=coords[i];el.style.gridRow=r+1;el.style.gridColumn=c+1;let band=x[2]?`<div class="band" style="background:${x[2]}"></div>`:"";let own=owner[i]!==undefined?`<div class="muted">Właściciel: G${owner[i]+1}</div>`:"";let toks=players.map((p,pi)=>({p,pi})).filter(x=>x.p.pos===i).map(x=>pawnMarkup(x.p.pawn,x.pi)).join("");if(players.some(p=>p.pos===i)) el.classList.add("current-stop");el.innerHTML=band+`<div class="nm">${x[0]}</div><div class="price">${x[3]?x[3]+" zł":""}</div>${own}<div class="tokens">${toks}</div>`;board.appendChild(el)})}
+function renderPlayers(){playersEl.innerHTML=players.map((p,i)=>`<div class="player ${i===turn?"active":""}"><b><span style="display:flex;align-items:center;gap:6px">${pawnMarkup(p.pawn,i)} ${p.name}</span><span>${money(p.cash)}</span></b><div class="muted">Pole ${p.pos+1} • ${p.jailed?"W więzieniu": "W grze"}</div></div>`).join("")}
+function render(){renderBoard();renderPlayers();document.getElementById("bank").textContent="🏦 Bank: "+money(bank)}
+function current(){return players[turn]}
+function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+async function roll(){
+  if(!game || rolled) return;
+  const p=current();
+  if(!p){statusEl.textContent="Najpierw rozpocznij nową grę.";return;}
+  rolled=true; // blokada kolejnego rzutu podczas animacji
+  const rollButton=document.getElementById("roll");
+  const endButton=document.getElementById("end");
+  rollButton.disabled=true; endButton.disabled=true;
+  const a=1+Math.floor(Math.random()*6), b=1+Math.floor(Math.random()*6), sum=a+b;
+  last=[a,b];
+  const diceEl=document.getElementById("dice");
+  diceEl.textContent=["⚀","⚁","⚂","⚃","⚄","⚅"][a-1]+"  "+["⚀","⚁","⚂","⚃","⚄","⚅"][b-1]+"  ("+sum+")";
+  diceEl.classList.remove("rolling"); void diceEl.offsetWidth; diceEl.classList.add("rolling");
+  const old=p.pos;
+  statusEl.textContent=p.name+" wyrzuca "+a+" + "+b+" = "+sum+". Pionek rusza!";
+  say(statusEl.textContent);
+  let passedStart=false;
+  for(let step=0;step<sum;step++){
+    const previous=p.pos;
+    p.pos=(p.pos+1)%40;
+    if(p.pos===0){passedStart=true;bankGive(p,200,"przejście przez START");}
+    renderBoard();
+    const cells=board.querySelectorAll(".cell");
+    const active=raw[p.pos];
+    statusEl.textContent=p.name+" przesuwa pionek: "+active[0]+" ("+(step+1)+"/"+sum+").";
+    await wait(260);
+  }
+  const sq=raw[p.pos];
+  statusEl.textContent=p.name+" kończy ruch na: "+sq[0]+".";
+  actionEl.innerHTML="";
+  if(sq[1]==="property"||sq[1]==="station"||sq[1]==="utility"){
+    const price=sq[3],o=owner[p.pos];
+    if(o===undefined){
+      actionEl.innerHTML=`<p>Kupić ${sq[0]} za ${price} zł?</p><button id="buy">Kup nieruchomość</button>`;
+      document.getElementById("buy").onclick=()=>buy(p.pos);
+    }else if(o!==turn){
+      const rent=sq[1]==="property"?Math.max(20,Math.round(price*.1)):(sq[3]===200?50:40);
+      p.cash-=rent; players[o].cash+=rent;
+      say(p.name+" płaci "+money(rent)+" czynszu graczowi "+players[o].name+".");
+      statusEl.textContent="Czynsz: "+rent+" zł dla "+players[o].name+".";
+    }
+  }else if(sq[0]==="Podatek miejski"||sq[0]==="Podatek luksusowy"){
+    bankPay(p,sq[3],"podatek");
+  }else if(sq[0]==="Idź do więzienia"){
+    p.pos=10;p.jailed=true;say(p.name+" trafia do więzienia.");
+  }else if(sq[0]==="Szansa"||sq[0]==="Kasa społeczna"){
+    const v=[50,100,-50,-100,150][Math.floor(Math.random()*5)];
+    if(v>=0) bankGive(p,v,"karta"); else bankPay(p,Math.abs(v),"karta");
+  }
+  render();
+  endButton.disabled=false;
+}
+function buy(i){let p=current(),price=raw[i][3];if(p.cash<price){statusEl.textContent="Za mało pieniędzy na zakup.";return}bankPay(p,price,"zakup "+raw[i][0]);owner[i]=turn;say(p.name+" kupuje "+raw[i][0]+" za "+money(price)+".");actionEl.innerHTML="";statusEl.textContent="Zakupiono "+raw[i][0]+".";render()}
+function endTurn(){if(!rolled)return;turn=(turn+1)%players.length;rolled=false;pending=null;document.getElementById("roll").disabled=false;document.getElementById("end").disabled=true;actionEl.innerHTML="";statusEl.textContent="Ruch: "+current().name+". Rzuć dwiema kośćmi.";render()}
+document.getElementById("start").onclick=init;document.getElementById("roll").onclick=roll;document.getElementById("end").onclick=endTurn;document.getElementById("roll").disabled=true;
+renderBoard();
+</script><script>
+if ('serviceWorker' in navigator) {window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));}
+</script>
+</body></html>
