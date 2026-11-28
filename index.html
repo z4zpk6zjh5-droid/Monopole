@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#174b40">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<title>MONOPOLE — Warszawska edycja</title>
+<style>
+:root{--bg:#f4f0e7;--ink:#182b27;--green:#174b40;--gold:#f0c76b;--paper:#fffdf7}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--green);color:white;padding:16px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:26px;letter-spacing:3px}header small{opacity:.8}.wrap{max-width:1100px;margin:auto;padding:16px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+button,select{border:0;border-radius:12px;padding:11px 14px;font:inherit;font-weight:650}
+button{background:var(--green);color:white;cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}
+select{background:white;border:1px solid #d8d1c2}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:start}
+.board{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));grid-template-rows:repeat(11,minmax(54px,auto));gap:3px;background:#234b40;padding:5px;border-radius:15px;box-shadow:0 8px 28px #1c352322}
+.cell{background:var(--paper);border-radius:5px;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:4px 2px;min-width:0;overflow:hidden}
+.cell .band{height:8px;width:100%;margin-bottom:3px;flex-shrink:0}.cell .nm{font-size:clamp(7px,1vw,11px);font-weight:750;line-height:1.1;overflow-wrap:anywhere}.cell .price{font-size:clamp(7px,.9vw,10px);color:#52635d}.cell .tokens{font-size:13px;line-height:1.2;min-height:15px}
+.cell.corner{background:#f8e7b6}.cell.special{background:#e9f1eb}.center{grid-column:2/11;grid-row:2/11;background:#e5eee4;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;position:relative;overflow:hidden}
+.center h2{font-size:clamp(24px,5vw,54px);letter-spacing:5px;margin:0;color:#174b40}.center p{max-width:400px;line-height:1.45}.center .city{font-size:12px;letter-spacing:2px;color:#687c70}
+.panel{background:white;border-radius:15px;padding:14px;box-shadow:0 4px 18px #1c352211}.panel h3{margin:0 0 10px}.player{padding:10px;border:1px solid #e5e1d7;border-radius:10px;margin:7px 0}.player.active{border:2px solid var(--green);background:#f0f7f2}.player b{display:flex;justify-content:space-between;gap:8px}.muted{color:#66766f;font-size:12px}.dice{font-size:30px;letter-spacing:7px;text-align:center;padding:8px}.status{background:#f6f3eb;border-radius:10px;padding:10px;margin:10px 0;line-height:1.4}.log{max-height:190px;overflow:auto;font-size:12px;line-height:1.5}.log div{padding:5px 0;border-bottom:1px solid #eee}.legend{display:flex;gap:8px;flex-wrap:wrap;font-size:11px;margin-top:10px}.dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.board{grid-template-rows:repeat(11,minmax(42px,auto));gap:2px;padding:3px}.cell .band{height:5px}.wrap{padding:9px}.panel{order:2}}
+</style></head>
+<body>
+<header><div><h1>MONOPOLE</h1><small>WARSZAWSKA EDYCJA • PROTOTYP 0.1</small></div><div>🎲 🇵🇱</div></header>
+<div class="wrap">
+<div class="toolbar"><label>Gracze: <select id="count"><option>2</option><option>3</option><option>4</option></select></label><button id="start">Nowa gra</button><button id="roll">Rzuć kośćmi 🎲</button><button id="end" disabled>Zakończ turę</button></div>
+<div class="layout"><div id="board" class="board"><div class="center"><div class="city">WARSZAWA • MIASTO MOŻLIWOŚCI</div><h2>MONOPOLE</h2><p>Rzucaj dwiema kośćmi, kupuj warszawskie nieruchomości i pobieraj czynsz od rywali.</p><b>Wersja demonstracyjna</b></div></div>
+<aside class="panel"><h3>Gracze</h3><div id="players"></div><div class="status" id="status">Wybierz liczbę graczy i rozpocznij nową grę.</div><div class="dice" id="dice">⚀ ⚀</div><div id="action"></div><h3 style="margin-top:16px">Dziennik gry</h3><div class="log" id="log"></div><div class="legend"><span><i class="dot" style="background:#9b6b43"></i>Brąz</span><span><i class="dot" style="background:#8ec9e8"></i>Błękit</span><span><i class="dot" style="background:#d78bb6"></i>Róż</span><span><i class="dot" style="background:#e99a48"></i>Pomarańcz</span><span><i class="dot" style="background:#d94b4b"></i>Czerwień</span><span><i class="dot" style="background:#e6cf45"></i>Żółć</span><span><i class="dot" style="background:#4b9b65"></i>Zieleń</span><span><i class="dot" style="background:#344c91"></i>Granat</span></div></aside></div>
+<p class="muted">Uwaga: to pierwszy, lokalny prototyp do testowania planszy i mechaniki tur. Nie ma jeszcze gry przez internet, kont ani synchronizacji między telefonami.</p>
+</div>
+<script>
+const raw=[
+["START","corner",null,0],["Targowa","property","#9b6b43",60],["Kasa społeczna","special",null,0],["Ząbkowska","property","#9b6b43",60],["Podatek miejski","special",null,100],["Dworzec Wileński","station",null,200],["Marszałkowska","property","#8ec9e8",100],["Szansa","special",null,0],["Chmielna","property","#8ec9e8",100],["Nowy Świat","property","#8ec9e8",120],["Więzienie / tylko odwiedziny","corner",null,0],
+["Puławska","property","#d78bb6",140],["Elektrownia","utility",null,150],["Mokotowska","property","#d78bb6",140],["Wilcza","property","#d78bb6",160],["Dworzec Centralny","station",null,200],["Aleje Jerozolimskie","property","#e99a48",180],["Kasa społeczna","special",null,0],["Grzybowska","property","#e99a48",180],["Żelazna","property","#e99a48",200],["Darmowy parking","corner",null,0],
+["Grochowska","property","#d94b4b",220],["Szansa","special",null,0],["Waszyngtona","property","#d94b4b",220],["Francuska","property","#d94b4b",240],["Dworzec Wschodni","station",null,200],["Świętokrzyska","property","#e6cf45",260],["Krucza","property","#e6cf45",260],["Wodociągi","utility",null,150],["Hoża","property","#e6cf45",280],["Idź do więzienia","corner",null,0],
+["Krakowskie Przedmieście","property","#4b9b65",300],["Miodowa","property","#4b9b65",300],["Kasa społeczna","special",null,0],["Senatorska","property","#4b9b65",320],["Dworzec Zachodni","station",null,200],["Plac Trzech Krzyży","property","#344c91",350],["Szansa","special",null,0],["Plac Zamkowy","property","#344c91",400],["Podatek luksusowy","special",null,150]
+];
+// board coordinate map around 11x11, index 0 bottom-right, clockwise
+const coords=[]; for(let c=10;c>=0;c--)coords.push([10,c]);for(let r=9;r>=0;r--)coords.push([r,0]);for(let c=1;c<=10;c++)coords.push([0,c]);for(let r=1;r<=9;r++)coords.push([r,10]);
+const pawns=["🚗","🎩","🐕","🚢"],names=["Gracz 1","Gracz 2","Gracz 3","Gracz 4"];
+let players=[],turn=0,rolled=false,last=[1,1],game=false,owner={},pending=null;
+const board=document.getElementById("board"),playersEl=document.getElementById("players"),statusEl=document.getElementById("status"),actionEl=document.getElementById("action"),logEl=document.getElementById("log");
+function say(s){let d=document.createElement("div");d.textContent=s;logEl.prepend(d)}
+function init(){let n=+document.getElementById("count").value;players=Array.from({length:n},(_,i)=>({name:names[i],cash:1500,pos:0,pawn:pawns[i],jailed:false}));turn=0;rolled=false;owner={};pending=null;game=true;logEl.innerHTML="";say("Rozpoczęto nową grę MONOPOLE.");render();statusEl.textContent="Ruch: "+players[turn].name+". Rzuć dwiema kośćmi.";document.getElementById("roll").disabled=false;document.getElementById("end").disabled=true;actionEl.innerHTML=""}
+function renderBoard(){board.innerHTML='<div class="center"><div class="city">WARSZAWA • POLSKA</div><h2>MONOPOLE</h2><p>Twoje miasto. Twoje nieruchomości. Twoja strategia.</p><b>Rzucaj • Kupuj • Buduj</b></div>';raw.forEach((x,i)=>{let el=document.createElement("div");el.className="cell "+(x[1]==="corner"?"corner":x[1]==="special"||x[1]==="station"||x[1]==="utility"?"special":"");let [r,c]=coords[i];el.style.gridRow=r+1;el.style.gridColumn=c+1;let band=x[2]?`<div class="band" style="background:${x[2]}"></div>`:"";let own=owner[i]!==undefined?`<div class="muted">Właściciel: G${owner[i]+1}</div>`:"";let toks=players.filter(p=>p.pos===i).map(p=>p.pawn).join("");el.innerHTML=band+`<div class="nm">${x[0]}</div><div class="price">${x[3]?x[3]+" zł":""}</div>${own}<div class="tokens">${toks}</div>`;board.appendChild(el)})}
+function renderPlayers(){playersEl.innerHTML=players.map((p,i)=>`<div class="player ${i===turn?"active":""}"><b><span>${p.pawn} ${p.name}</span><span>${p.cash} zł</span></b><div class="muted">Pole ${p.pos+1} • ${p.jailed?"W więzieniu": "W grze"}</div></div>`).join("")}
+function render(){renderBoard();renderPlayers()}
+function current(){return players[turn]}
+function roll(){if(!game||rolled)return;let a=1+Math.floor(Math.random()*6),b=1+Math.floor(Math.random()*6),p=current(),sum=a+b;last=[a,b];document.getElementById("dice").textContent=["⚀","⚁","⚂","⚃","⚄","⚅"][a-1]+"  "+["⚀","⚁","⚂","⚃","⚄","⚅"][b-1];let old=p.pos;p.pos=(p.pos+sum)%40;if(p.pos<old){p.cash+=200;say(p.name+" mija START i otrzymuje 200 zł.")}rolled=true;document.getElementById("roll").disabled=true;document.getElementById("end").disabled=false;let sq=raw[p.pos];statusEl.textContent=p.name+" wyrzuca "+a+" + "+b+" = "+sum+". Trafia na: "+sq[0]+".";say(statusEl.textContent);actionEl.innerHTML="";if(sq[1]==="property"||sq[1]==="station"||sq[1]==="utility"){let price=sq[3],o=owner[p.pos];if(o===undefined){actionEl.innerHTML=`<p>Kupić ${sq[0]} za ${price} zł?</p><button id="buy">Kup nieruchomość</button>`;document.getElementById("buy").onclick=()=>buy(p.pos)}else if(o!==turn){let rent=sq[1]==="property"?Math.max(20,Math.round(price*.1)):sq[3]===200?50:40;p.cash-=rent;players[o].cash+=rent;say(p.name+" płaci "+rent+" zł czynszu graczowi "+players[o].name+".");statusEl.textContent="Czynsz: "+rent+" zł dla "+players[o].name+"."}}else if(sq[0]==="Podatek miejski"||sq[0]==="Podatek luksusowy"){let tax=sq[3];p.cash-=tax;say(p.name+" płaci podatek "+tax+" zł.")}else if(sq[0]==="Idź do więzienia"){p.pos=10;p.jailed=true;say(p.name+" trafia do więzienia.")}else if(sq[0]==="Szansa"||sq[0]==="Kasa społeczna"){let v=[50,100,-50,-100,150][Math.floor(Math.random()*5)];p.cash+=v;say("Karta: "+(v>=0?"otrzymujesz ":"płacisz ")+Math.abs(v)+" zł.")}render()}
+function buy(i){let p=current(),price=raw[i][3];if(p.cash<price){statusEl.textContent="Za mało pieniędzy na zakup.";return}p.cash-=price;owner[i]=turn;say(p.name+" kupuje "+raw[i][0]+" za "+price+" zł.");actionEl.innerHTML="";statusEl.textContent="Zakupiono "+raw[i][0]+".";render()}
+function endTurn(){if(!rolled)return;turn=(turn+1)%players.length;rolled=false;pending=null;document.getElementById("roll").disabled=false;document.getElementById("end").disabled=true;actionEl.innerHTML="";statusEl.textContent="Ruch: "+current().name+". Rzuć dwiema kośćmi.";render()}
+document.getElementById("start").onclick=init;document.getElementById("roll").onclick=roll;document.getElementById("end").onclick=endTurn;document.getElementById("roll").disabled=true;
+renderBoard();
+</script><script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+}
+</script>
+</body></html>
