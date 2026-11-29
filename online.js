@@ -1,326 +1,338 @@
-/* MONOPOLE — synchronizacja wspólnej rozgrywki */
+/* MONOPOLE — pokoje i synchronizacja wspólnej rozgrywki 1.3 */
 (() => {
-  const URL = "https://etlyeqyajbspmynxlwlz.supabase.co";
-  const KEY = "sb_publishable_FN4E8kMmywBjlk0qVhGCbA_EAeDzsgp";
-  const db = window.supabase.createClient(URL, KEY);
+  "use strict";
+
+  const SUPABASE_URL = "https://etlyeqyajbspmynxlwlz.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_FN4E8kMmywBjlk0qVhGCbA_EAeDzsgp";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = id => document.getElementById(id);
 
-  let room = null;
-  let user = null;
-  let seat = 0;
-  let host = false;
-  let channel = null;
-  let playersOnline = [];
-  let applyingRemote = false;
-  let writing = false;
+  let room = null, user = null, seat = 0, host = false, channel = null;
+  let onlinePlayers = [], applyingRemote = false, writing = false, lastAppliedAt = null;
+
+  function message(value) {
+    const el = $("onlineMessage");
+    if (el) el.textContent = value;
+  }
 
   function show(html) {
     $("extraContent").innerHTML = html;
     $("extraModal").classList.add("open");
   }
 
-  function msg(s) {
-    const el = $("onlineMessage");
-    if (el) el.textContent = s;
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
   }
 
-  async function login() {
-    const {data,error} = await db.auth.getSession();
-    if (error) throw error;
-    if (data.session) {
-      user = data.session.user;
+  async function ensureLogin() {
+    const session = await db.auth.getSession();
+    if (session.error) throw session.error;
+    if (session.data.session) {
+      user = session.data.session.user;
       return;
     }
-    const r = await db.auth.signInAnonymously();
-    if (r.error) throw r.error;
-    user = r.data.user;
+    const result = await db.auth.signInAnonymously();
+    if (result.error) throw result.error;
+    user = result.data.user;
   }
 
   function snapshot() {
     return {
-      players, turn, rolled, last, game,
-      owner, buildings, bank,
+      players: JSON.parse(JSON.stringify(players)),
+      turn, rolled, last: [...last], game,
+      owner: { ...owner }, buildings: { ...buildings },
+      pending: pending ?? null, bank,
+      status: $("status")?.textContent || "",
       writer: user.id,
       saved_at: new Date().toISOString()
     };
   }
 
-  function myTurn() {
-    return room && game && turn === seat - 1;
+  function isMyTurn() {
+    return !!room && !!game && turn === seat - 1;
   }
 
-  function controls() {
-    const rollBtn = $("roll");
-    const endBtn = $("end");
-    if (rollBtn) rollBtn.disabled = !game || rolled || !myTurn();
-    if (endBtn) endBtn.disabled = !game || !rolled || !myTurn();
-    const buyBtn = $("buy");
-    const buildBtn = $("build");
-    if (buyBtn) buyBtn.disabled = !myTurn();
-    if (buildBtn) buildBtn.disabled = !myTurn();
+  function updateControls() {
+    const canAct = isMyTurn();
+    const rollButton = $("roll"), endButton = $("end");
+    if (rollButton) rollButton.disabled = !game || rolled || !canAct;
+    if (endButton) endButton.disabled = !game || !rolled || !canAct;
+    const buyButton = $("buy"), buildButton = $("build");
+    if (buyButton) buyButton.disabled = !canAct;
+    if (buildButton) buildButton.disabled = !canAct;
   }
 
   async function publish() {
-    if (!room || !user || applyingRemote || writing || !game) return;
-    if (!myTurn() && seat !== 1) return;
-
+    if (!room || !user || applyingRemote || writing || !game || !isMyTurn()) return;
     writing = true;
     try {
-      const {error} = await db.from("game_states").upsert({
-        room_id: room.id,
-        state: snapshot(),
-        updated_at: new Date().toISOString()
-      }, {onConflict:"room_id"});
+      const { error } = await db.from("game_states").upsert({
+        room_id: room.id, state: snapshot(), updated_at: new Date().toISOString()
+      }, { onConflict: "room_id" });
       if (error) throw error;
-    } catch(e) {
-      console.error("MONOPOLE sync:",e);
-      msg("Błąd zapisu gry: " + e.message);
+      message("Gra zsynchronizowana ✓");
+    } catch (error) {
+      console.error("MONOPOLE — zapis online:", error);
+      message("Nie udało się zapisać ruchu: " + (error.message || "błąd połączenia"));
     } finally {
       writing = false;
     }
   }
 
-  function applyState(s) {
-    if (!s || !Array.isArray(s.players)) return;
-    if (s.writer === user.id) return;
+  function restoreAction() {
+    const area = $("action");
+    if (!area) return;
+    area.innerHTML = "";
+    if (!room || !game || !rolled || !isMyTurn() || !players[turn]) return;
+
+    const square = raw[players[turn].pos];
+    if (!square) return;
+
+    if (["property", "station", "utility"].includes(square[1])) {
+      const price = square[3], ownerSeat = owner[players[turn].pos];
+
+      if (ownerSeat === undefined) {
+        area.innerHTML = '<p>Kupić ' + escapeHtml(square[0]) + ' za ' + price +
+          ' zł?</p><button id="buy">Kup nieruchomość</button>';
+        $("buy").onclick = () => buy(players[turn].pos);
+      } else if (ownerSeat === turn && square[1] === "property") {
+        const group = square[2];
+        const groupProperties = raw.map((item, index) => ({ item, index }))
+          .filter(entry => entry.item[1] === "property" && entry.item[2] === group);
+        const ownsGroup = groupProperties.length > 0 &&
+          groupProperties.every(entry => owner[entry.index] === turn);
+        const level = buildings[players[turn].pos] || 0;
+        const cost = Math.max(50, Math.round(price * .5 / 10) * 10);
+        if (ownsGroup && level < 5) {
+          const label = level === 4 ? "Zbuduj hotel" : "Zbuduj dom";
+          area.innerHTML = '<p>Masz całą grupę kolorystyczną. ' + label.toLowerCase() +
+            ' na ' + escapeHtml(square[0]) + ' za ' + money(cost) +
+            '?</p><button id="build">' + label + ' 🏠</button>';
+          $("build").onclick = () => buildOn(players[turn].pos, cost);
+        }
+      }
+    }
+  }
+
+  function applyState(state) {
+    if (!state || !Array.isArray(state.players) || !user) return;
+    if (state.writer === user.id) return;
+    if (state.saved_at && lastAppliedAt === state.saved_at) return;
 
     applyingRemote = true;
     try {
-      players = s.players;
-      turn = Number(s.turn) || 0;
-      rolled = !!s.rolled;
-      last = s.last || [1,1];
-      game = !!s.game;
-      owner = s.owner || {};
-      buildings = s.buildings || {};
-      bank = Number(s.bank) || 100000;
+      players = state.players;
+      turn = Number(state.turn) || 0;
+      rolled = !!state.rolled;
+      last = Array.isArray(state.last) ? state.last : [1, 1];
+      game = !!state.game;
+      owner = state.owner || {};
+      buildings = state.buildings || {};
+      pending = state.pending ?? null;
+      bank = Number.isFinite(Number(state.bank)) ? Number(state.bank) : 100000;
+      lastAppliedAt = state.saved_at || null;
 
       render();
-      $("roll").disabled = !game || rolled || !myTurn();
-      $("end").disabled = !game || !rolled || !myTurn();
-      $("status").textContent =
-        "Gra online — ruch: " + (players[turn]?.name || "Gracz");
       if ($("dice")) {
-        const faces = ["⚀","⚁","⚂","⚃","⚄","⚅"];
-        $("dice").textContent =
-          faces[(last[0]||1)-1] + "  " +
-          faces[(last[1]||1)-1];
+        const faces = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+        $("dice").textContent = faces[(last[0] || 1) - 1] + "  " +
+          faces[(last[1] || 1) - 1] + "  (" + ((last[0] || 1) + (last[1] || 1)) + ")";
       }
-      controls();
+      if ($("status")) {
+        $("status").textContent = state.status ||
+          ("Gra online — ruch: " + (players[turn]?.name || "Gracz"));
+      }
+      restoreAction();
+      updateControls();
     } finally {
       applyingRemote = false;
     }
   }
 
   async function loadState() {
-    const {data,error} = await db.from("game_states")
-      .select("state")
-      .eq("room_id",room.id)
-      .maybeSingle();
+    const { data, error } = await db.from("game_states")
+      .select("state").eq("room_id", room.id).maybeSingle();
     if (error) throw error;
     if (data?.state) applyState(data.state);
   }
 
   async function refreshPlayers() {
-    const {data,error} = await db.from("game_players")
-      .select("player_name,seat,user_id")
-      .eq("room_id",room.id)
-      .order("seat");
+    if (!room) return;
+    const { data, error } = await db.from("game_players")
+      .select("player_name,seat,user_id").eq("room_id", room.id).order("seat");
     if (error) throw error;
-
-    playersOnline = data || [];
+    onlinePlayers = data || [];
     const list = $("onlinePlayers");
     if (list) {
-      list.innerHTML = playersOnline.map(p =>
-        `<div style="padding:7px;border-bottom:1px solid #455044">
-          ${p.seat}. ${escapeHtml(p.player_name)}
-          ${p.seat===1?"👑":""}
-        </div>`
-      ).join("") + `<p>${playersOnline.length}/4 graczy</p>`;
+      list.innerHTML = onlinePlayers.map(player =>
+        '<div style="padding:7px;border-bottom:1px solid #455044">' +
+        player.seat + '. ' + escapeHtml(player.player_name) +
+        (player.seat === 1 ? " 👑" : "") + '</div>'
+      ).join("") + '<p>' + onlinePlayers.length + '/4 graczy</p>';
     }
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g,c=>({
-      "&":"&amp;","<":"&lt;",">":"&gt;",
-      '"':"&quot;","'":"&#39;"
-    }[c]));
+    const startButton = $("startShared");
+    if (startButton) startButton.disabled = !host || onlinePlayers.length < 2;
   }
 
   async function startSharedGame() {
     if (!host) return;
-    if (playersOnline.length < 2) {
-      msg("Poczekaj na drugiego gracza.");
+    if (onlinePlayers.length < 2) {
+      message("Do rozpoczęcia gry potrzebujecie co najmniej 2 osób.");
       return;
     }
-
-    $("count").value = String(playersOnline.length);
+    $("count").value = String(onlinePlayers.length);
     init();
-
-    playersOnline.forEach((p,i) => {
-      if (players[i]) players[i].name = p.player_name;
+    onlinePlayers.forEach((player, index) => {
+      if (players[index]) players[index].name = player.player_name;
     });
-
     render();
+    if ($("status")) $("status").textContent = "Gra rozpoczęta! Ruch: " + players[0].name + ".";
     await publish();
     $("extraModal").classList.remove("open");
-    controls();
+    updateControls();
   }
 
   async function enterLobby(result) {
-    room = {id:result.room_id,code:result.invite_code};
-
+    room = { id: result.room_id, code: result.invite_code };
     await refreshPlayers();
-    const me = playersOnline.find(p => p.user_id === user.id);
-    if (!me) throw new Error("Nie znaleziono Cię na liście pokoju.");
-
+    const me = onlinePlayers.find(player => player.user_id === user.id);
+    if (!me) throw new Error("Nie znaleziono Cię na liście graczy tego pokoju.");
     seat = me.seat;
     host = seat === 1;
 
-    show(`
-      <h2>🎲 Pokój MONOPOLE</h2>
-      <p>Podaj kod znajomym. Maksymalnie 4 graczy.</p>
-      <div style="font-size:30px;letter-spacing:5px;color:#d9b45d;text-align:center;padding:12px">
-        ${room.code}
-      </div>
-      <button id="copyRoomCode">Kopiuj kod zaproszenia</button>
-      <div id="onlinePlayers" class="status">Ładowanie…</div>
-      ${host ? '<button id="startShared">Rozpocznij wspólną grę</button>' : '<p>Oczekiwanie na rozpoczęcie gry przez gospodarza…</p>'}
-      <p id="onlineMessage" class="muted"></p>
-      <p class="muted">Gra online — synchronizacja planszy, pieniędzy i tur.</p>
-    `);
+    show(
+      '<h2>🎲 Pokój MONOPOLE</h2>' +
+      '<p>Wyślij znajomym kod zaproszenia. W pokoju może grać maksymalnie 4 osoby.</p>' +
+      '<div style="font-size:30px;letter-spacing:5px;color:#d9b45d;text-align:center;padding:12px">' +
+      escapeHtml(room.code) + '</div>' +
+      '<button id="copyRoomCode">Kopiuj kod zaproszenia</button>' +
+      '<div id="onlinePlayers" class="status">Ładowanie graczy…</div>' +
+      (host ? '<button id="startShared" disabled>Rozpocznij wspólną grę</button>' :
+        '<p>Oczekiwanie na rozpoczęcie gry przez gospodarza…</p>') +
+      '<p id="onlineMessage" class="muted"></p>' +
+      '<p class="muted">Twoje miejsce przy stole: ' + seat + '.</p>'
+    );
 
     await refreshPlayers();
-
     $("copyRoomCode").onclick = async () => {
       try {
         await navigator.clipboard.writeText(room.code);
-        msg("Kod skopiowany!");
-      } catch(e) {
-        msg("Kod pokoju: " + room.code);
+        message("Kod zaproszenia skopiowany.");
+      } catch (_) {
+        message("Twój kod zaproszenia: " + room.code);
       }
     };
-
     if (host) $("startShared").onclick = startSharedGame;
 
-    await loadState();
-
     if (channel) await db.removeChannel(channel);
-    channel = db.channel("monopole-" + room.id)
+    channel = db.channel("monopole-room-" + room.id)
       .on("postgres_changes", {
-        event:"*",
-        schema:"public",
-        table:"game_players",
-        filter:"room_id=eq." + room.id
-      }, refreshPlayers)
+        event: "*", schema: "public", table: "game_players",
+        filter: "room_id=eq." + room.id
+      }, () => refreshPlayers().catch(error => message(error.message)))
       .on("postgres_changes", {
-        event:"*",
-        schema:"public",
-        table:"game_states",
-        filter:"room_id=eq." + room.id
+        event: "*", schema: "public", table: "game_states",
+        filter: "room_id=eq." + room.id
       }, payload => {
         if (payload.new?.state) applyState(payload.new.state);
       })
-      .subscribe();
-
-    controls();
+      .subscribe(async status => {
+        if (status === "SUBSCRIBED") {
+          try { await loadState(); updateControls(); }
+          catch (error) { message("Błąd pobierania stanu gry: " + error.message); }
+        }
+      });
+    updateControls();
   }
 
   async function createRoom(name) {
-    await login();
-    const {data,error} = await db.rpc(
-      "create_game_room",{p_player_name:name}
-    );
+    await ensureLogin();
+    const { data, error } = await db.rpc("create_game_room", { p_player_name: name });
     if (error) throw error;
-    await enterLobby(Array.isArray(data)?data[0]:data);
+    await enterLobby(Array.isArray(data) ? data[0] : data);
   }
 
-  async function joinRoom(code,name) {
-    await login();
-    const {data,error} = await db.rpc(
-      "join_game_room",
-      {p_invite_code:code,p_player_name:name}
-    );
+  async function joinRoom(code, name) {
+    await ensureLogin();
+    const { data, error } = await db.rpc("join_game_room", {
+      p_invite_code: code, p_player_name: name
+    });
     if (error) throw error;
-    await enterLobby(Array.isArray(data)?data[0]:data);
+    await enterLobby(Array.isArray(data) ? data[0] : data);
   }
 
-  // Podłączenie przycisków do wspólnej rozgrywki
-  const oldRoll = roll;
+  const originalRoll = roll;
   $("roll").onclick = async () => {
-    if (!myTurn()) return;
-    await oldRoll();
+    if (!room) return originalRoll();
+    if (!isMyTurn()) return;
+    await originalRoll();
     await publish();
-    controls();
+    updateControls();
   };
 
-  const oldEnd = endTurn;
+  const originalEndTurn = endTurn;
   $("end").onclick = async () => {
-    if (!myTurn()) return;
-    oldEnd();
+    if (room && !isMyTurn()) return;
+    originalEndTurn();
     await publish();
-    controls();
+    updateControls();
   };
 
-  const oldBuy = buy;
-  buy = function(i) {
-    if (!myTurn()) return;
-    oldBuy(i);
-    publish();
-    controls();
+  const originalBuy = buy;
+  buy = function(index) {
+    if (room && !isMyTurn()) return;
+    originalBuy(index);
+    if (room) { void publish(); updateControls(); }
   };
 
-  const oldBuild = buildOn;
-  buildOn = function(i,c) {
-    if (!myTurn()) return;
-    oldBuild(i,c);
-    publish();
-    controls();
+  const originalBuildOn = buildOn;
+  buildOn = function(index, cost) {
+    if (room && !isMyTurn()) return;
+    originalBuildOn(index, cost);
+    if (room) { void publish(); updateControls(); }
   };
 
   $("start").onclick = () => {
-    if (room && !host) return;
-    init();
     if (room) {
-      playersOnline.forEach((p,i) => {
-        if (players[i]) players[i].name = p.player_name;
-      });
-      render();
-      publish();
+      if (host) void startSharedGame();
+      return;
     }
-    controls();
+    init();
   };
 
   $("onlineBtn").onclick = () => {
-    show(`
-      <h2>Gra online 2–4 osoby</h2>
-      <label>Twoja nazwa
-        <input id="onlineName" maxlength="18" value="Gracz">
-      </label>
-      <button id="createRoom">Utwórz pokój</button>
-      <hr style="border-color:#51472f;margin:16px 0">
-      <label>Kod zaproszenia
-        <input id="joinCode" maxlength="6" placeholder="6 znaków">
-      </label>
-      <button id="joinRoom">Dołącz do pokoju</button>
-      <p id="onlineMessage" class="muted"></p>
-    `);
+    show(
+      '<h2>Gra online 2–4 osoby</h2>' +
+      '<label>Twoja nazwa<input id="onlineName" maxlength="18" value="Gracz"></label>' +
+      '<button id="createRoom">Utwórz pokój</button>' +
+      '<hr style="border-color:#51472f;margin:16px 0">' +
+      '<label>Kod zaproszenia<input id="joinCode" maxlength="6" placeholder="6 znaków"></label>' +
+      '<button id="joinRoom">Dołącz do pokoju</button>' +
+      '<p id="onlineMessage" class="muted"></p>'
+    );
 
     $("createRoom").onclick = async () => {
-      const n = $("onlineName").value.trim();
-      if (!n) return msg("Wpisz nazwę gracza.");
-      msg("Tworzę pokój…");
-      try { await createRoom(n); }
-      catch(e) { msg(e.message); }
+      const name = $("onlineName").value.trim();
+      if (!name) { message("Wpisz swoją nazwę."); return; }
+      message("Tworzę pokój…");
+      try { await createRoom(name); }
+      catch (error) { message(error.message || "Nie udało się utworzyć pokoju."); }
     };
 
     $("joinRoom").onclick = async () => {
-      const n = $("onlineName").value.trim();
-      const c = $("joinCode").value.trim().toUpperCase();
-      if (!n || c.length !== 6) return msg("Wpisz nazwę i kod.");
-      msg("Dołączam…");
-      try { await joinRoom(c,n); }
-      catch(e) { msg(e.message); }
+      const name = $("onlineName").value.trim();
+      const code = $("joinCode").value.trim().toUpperCase();
+      if (!name || code.length !== 6) {
+        message("Wpisz nazwę gracza i poprawny, 6-znakowy kod.");
+        return;
+      }
+      message("Dołączam do pokoju…");
+      try { await joinRoom(code, name); }
+      catch (error) { message(error.message || "Nie udało się dołączyć do pokoju."); }
     };
   };
+
+  updateControls();
 })();
