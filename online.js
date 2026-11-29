@@ -68,10 +68,27 @@
     if (!room || !user || applyingRemote || writing || !game || (!isMyTurn() && !force)) return;
     writing = true;
     try {
-      const { error } = await db.from("game_states").upsert({
-        room_id: room.id, state: snapshot(), updated_at: new Date().toISOString()
-      }, { onConflict: "room_id" });
-      if (error) throw error;
+      const nextState = snapshot();
+      const updatedAt = new Date().toISOString();
+
+      // Najpierw aktualizujemy istniejący rekord. To ważne przy przekazaniu
+      // kolejki: INSERT/UPSERT mógłby uruchomić dodatkową politykę INSERT.
+      const { data: updated, error: updateError } = await db
+        .from("game_states")
+        .update({ state: nextState, updated_at: updatedAt })
+        .eq("room_id", room.id)
+        .select("room_id")
+        .maybeSingle();
+
+      if (updateError) throw updateError;
+
+      // Rekord powstaje tylko przy pierwszym uruchomieniu gry przez gospodarza.
+      if (!updated) {
+        const { error: insertError } = await db.from("game_states").insert({
+          room_id: room.id, state: nextState, updated_at: updatedAt
+        });
+        if (insertError) throw insertError;
+      }
       message("Gra zsynchronizowana ✓");
     } catch (error) {
       console.error("MONOPOLE — zapis online:", error);
