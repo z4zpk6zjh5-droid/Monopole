@@ -9,7 +9,8 @@
 
   let room = null, user = null, seat = 0, host = false, channel = null;
   let onlinePlayers = [], applyingRemote = false, writing = false, lastAppliedAt = null;
-
+// Miejsce gracza przypisane do tego urządzenia (1–4); null poza pokojem online.
+window.monopoleGetLocalSeat = () => room ? seat : null;
   function message(value) {
     const el = $("onlineMessage");
     if (el) el.textContent = value;
