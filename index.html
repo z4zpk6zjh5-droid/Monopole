@@ -239,6 +239,10 @@ async function roll(){
     board.classList.remove("camera-focus");
   }
   const sq=raw[p.pos];
+  if(sq[0]==="Więzienie / tylko odwiedziny"){
+  p.jailed=false;
+  p.jailTurns=0;
+}
   statusEl.textContent=p.name+" kończy ruch na: "+sq[0]+".";
   actionEl.innerHTML="";
   if(sq[1]==="property"||sq[1]==="station"||sq[1]==="utility"){
