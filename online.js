@@ -64,8 +64,8 @@
     if (buildButton) buildButton.disabled = !canAct;
   }
 
-  async function publish() {
-    if (!room || !user || applyingRemote || writing || !game || !isMyTurn()) return;
+  async function publish(force = false) {
+    if (!room || !user || applyingRemote || writing || !game || (!isMyTurn() && !force)) return;
     writing = true;
     try {
       const { error } = await db.from("game_states").upsert({
@@ -276,7 +276,7 @@
   $("end").onclick = async () => {
     if (room && !isMyTurn()) return;
     originalEndTurn();
-    await publish();
+    await publish(true);
     updateControls();
   };
 
