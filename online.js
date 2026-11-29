@@ -177,7 +177,7 @@
   }
 
   function updateControls() {
-    const canAct = isMyTurn();
+    const canAct = !room || isMyTurn();
     if ($("roll")) $("roll").disabled = !game || rolled || !canAct;
     if ($("end")) $("end").disabled = !game || !rolled || !canAct;
     if ($("buy")) $("buy").disabled = !canAct;
