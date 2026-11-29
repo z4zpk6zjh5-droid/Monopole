@@ -183,6 +183,32 @@ function renderPlayers(){playersEl.innerHTML=players.map((p,i)=>`<div class="pla
 function render(){renderBoard();renderPlayers();document.getElementById("bank").textContent="🏦 Bank: "+money(bank)}
 function current(){return players[turn]}
 function wait(ms){return new Promise(resolve=>setTimeout(resolve,ms))}
+function showBigDice(a,b){
+  return new Promise(resolve=>{
+    const faces=["⚀","⚁","⚂","⚃","⚄","⚅"];
+    let overlay=document.getElementById("bigDiceOverlay");
+
+    if(!overlay){
+      overlay=document.createElement("div");
+      overlay.id="bigDiceOverlay";
+      overlay.style.cssText="position:fixed;inset:0;z-index:3000;background:radial-gradient(circle,#344c3e,#050706 80%);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#f2d17d;";
+      document.body.appendChild(overlay);
+    }
+
+    overlay.innerHTML=`
+      <div style="font-size:20px;letter-spacing:4px;margin-bottom:35px">MONOPOLE • RZUT KOŚĆMI</div>
+      <div style="display:flex;gap:25px;font-size:clamp(90px,25vw,150px);text-shadow:0 0 30px #d9b45d">
+        <span>${faces[a-1]}</span><span>${faces[b-1]}</span>
+      </div>
+      <div style="font-size:65px;font-weight:900;margin-top:25px">${a+b}</div>
+    `;
+
+    setTimeout(()=>{
+      overlay.remove();
+      resolve();
+    },1500);
+  });
+}
 async function roll(){
   if(!game || rolled) return;
   const p=current();
@@ -219,6 +245,7 @@ async function roll(){
   const diceEl=document.getElementById("dice");
   diceEl.textContent=["⚀","⚁","⚂","⚃","⚄","⚅"][a-1]+"  "+["⚀","⚁","⚂","⚃","⚄","⚅"][b-1]+"  ("+sum+")";
   diceEl.classList.remove("rolling"); void diceEl.offsetWidth; diceEl.classList.add("rolling");
+  await showBigDice(a,b);
   const old=p.pos;
   statusEl.textContent=p.name+" wyrzuca "+a+" + "+b+" = "+sum+". Pionek rusza!";
   say(statusEl.textContent);
